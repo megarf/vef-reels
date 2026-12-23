@@ -292,8 +292,17 @@ def main():
                     import shutil; shutil.copy(arq, f"{os.environ['SALVAR']}/{slug}-{job['dia']}.mp4")
                 nome = f"{slug}-{job['dia']}.mp4"
                 with open(arq, 'rb') as f:
-                    r = requests.post(BASE + 'api.php', params={'a': 'wa_hook', 'loja': 'mega-tech', 'reels': 'up', 'arq': nome, 'k': KEY},
-                                      data=f.read(), headers={'Content-Type': 'application/octet-stream'}, timeout=300)
+                    dados = f.read()
+                r = None
+                for tent in range(5):
+                    try:
+                        r = requests.post(BASE + 'api.php', params={'a': 'wa_hook', 'loja': 'mega-tech', 'reels': 'up', 'arq': nome, 'k': KEY},
+                                          data=dados, headers={'Content-Type': 'application/octet-stream'}, timeout=(60, 300))
+                        break
+                    except Exception as e:
+                        print(f'  upload tentativa {tent + 1} falhou: {str(e)[:80]}')
+                        time.sleep(20 * (tent + 1))
+                if r is None: raise RuntimeError('upload falhou após 5 tentativas')
                 if not r.json().get('ok'): raise RuntimeError('upload recusado: ' + r.text[:200])
                 if os.environ.get('SEM_ENVIO'):
                     print('  vídeo guardado no servidor (sem WhatsApp)'); continue
