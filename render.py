@@ -167,16 +167,58 @@ def quadro_intro(loja, fotos, acento, hook):
     texto(d, 'Fique até o final · Watch till the end', 1000 + lh + 60, 38, (255, 255, 255, 230), 'sb', larg=960, max_linhas=1)
     return im, ui
 
-def quadro_fim(loja, whats, pt, en, acento):
+def logo_redondo(logo, diam):
+    f = ImageOps.exif_transpose(logo).convert('RGBA')
+    esc = (diam * 0.80) / max(f.width, f.height)
+    f = f.resize((max(1, int(f.width * esc)), max(1, int(f.height * esc))), Image.LANCZOS)
+    base = Image.new('RGBA', (diam + 40, diam + 40), (0, 0, 0, 0))
+    sb = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sb).ellipse((20, 30, 20 + diam, 30 + diam), fill=(0, 0, 0, 150))
+    base.alpha_composite(sb.filter(ImageFilter.GaussianBlur(14)))
+    ImageDraw.Draw(base).ellipse((20, 20, 20 + diam, 20 + diam), fill=(255, 255, 255, 255))
+    base.alpha_composite(f, (20 + (diam - f.width) // 2, 20 + (diam - f.height) // 2))
+    return base
+
+def quadro_fim(loja, whats, pt, en, acento, logo=None):
     im = fundo(None, acento).convert('RGBA')
     ui = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ui)
     topo(d, loja)
-    y = texto(d, 'Gostou?', 470, 150, (255, 255, 255, 255), 'xb', larg=960, max_linhas=1)
-    y = texto(d, 'Chame agora no WhatsApp', y + 10, 64, (255, 255, 255, 255), 'xb', larg=960, max_linhas=2)
+    if logo is not None:
+        lg = logo_redondo(logo, 300); ui.alpha_composite(lg, ((W - lg.width) // 2, 220)); d = ImageDraw.Draw(ui)
+    y = texto(d, 'Gostou?', 600, 140, (255, 255, 255, 255), 'xb', larg=960, max_linhas=1)
+    y = texto(d, 'Chame agora no WhatsApp', y + 6, 62, (255, 255, 255, 255), 'xb', larg=960, max_linhas=2)
     texto(d, 'Message us now on WhatsApp', y + 8, 40, (253, 224, 120, 255), 'md', larg=960, max_linhas=1, sombra=False)
-    pilula(d, whats or loja, 1010, 84, (255, 255, 255, 255), (15, 23, 42, 255), pad=56)
-    texto(d, pt, 1300, 44, (255, 255, 255, 255), 'sb', larg=900, max_linhas=2, x0=90)
-    texto(d, en, 1440, 36, (253, 224, 120, 255), 'md', larg=900, max_linhas=2, x0=90, sombra=False)
+    pilula(d, whats or loja, 1090, 84, (255, 255, 255, 255), (15, 23, 42, 255), pad=56)
+    texto(d, pt, 1370, 44, (255, 255, 255, 255), 'sb', larg=900, max_linhas=2, x0=90)
+    texto(d, en, 1500, 36, (253, 224, 120, 255), 'md', larg=900, max_linhas=2, x0=90, sombra=False)
+    return im, ui
+
+VEF_COR = (109, 40, 217)
+
+def qr_img(url, lado=440):
+    import qrcode
+    q = qrcode.QRCode(border=1, box_size=10, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(url); q.make(fit=True)
+    return q.make_image(fill_color='black', back_color='white').convert('RGB').resize((lado, lado), Image.NEAREST)
+
+def quadro_vef(url):
+    im = fundo(None, VEF_COR).convert('RGBA')
+    ui = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ui)
+    pilula(d, 'VEF', 150, 96, (250, 204, 21, 255), (20, 20, 30, 255), pad=70)
+    y = texto(d, 'Tenha a sua loja virtual', 400, 92, (255, 255, 255, 255), 'xb', larg=960, max_linhas=2)
+    texto(d, 'Build your own online store', y + 6, 44, (253, 224, 120, 255), 'md', larg=960, max_linhas=1, sombra=False)
+    itens = [('Vitrine online com seu catálogo', 'Online storefront'), ('Estoque, pedidos e clientes', 'Stock, orders and customers'), ('Vendedor com IA no WhatsApp', 'AI sales assistant on WhatsApp')]
+    y = 800
+    for pt, en in itens:
+        d.ellipse((90, y + 14, 126, y + 50), fill=(250, 204, 21, 255))
+        ft = fonte(42, 'sb'); d.text((150, y), pt, font=ft, fill=(255, 255, 255, 255))
+        d.text((150, y + 52), en, font=fonte(30, 'md'), fill=(253, 224, 120, 255)); y += 118
+    qr = qr_img(url, 420); pad = 26; bx = (W - (qr.width + pad * 2)) // 2; by = 1180
+    d.rounded_rectangle((bx + 4, by + 10, bx + qr.width + pad * 2 + 4, by + qr.height + pad * 2 + 10), 40, fill=(0, 0, 0, 120))
+    d.rounded_rectangle((bx, by, bx + qr.width + pad * 2, by + qr.height + pad * 2), 40, fill=(255, 255, 255, 255))
+    ui.paste(qr, (bx + pad, by + pad))
+    d = ImageDraw.Draw(ui)
+    texto(d, 'Aponte a câmera  ·  Scan me', by + qr.height + pad * 2 + 24, 40, (255, 255, 255, 255), 'sb', larg=960, max_linhas=1)
     return im, ui
 
 async def _edge(txt, voz, arq):
@@ -235,6 +277,16 @@ def baixar_foto(url):
     except Exception as e:
         print('  foto falhou', url[-40:], e); return None
 
+def qr_url():
+    if os.environ.get('VEF_QR_URL'): return os.environ['VEF_QR_URL']
+    num = ''
+    try:
+        v = requests.get(BASE + 'api.php', params={'a': 'vitrine', 'loja': 'mega-tech'}, timeout=60).json()
+        num = ''.join(c for c in str((v.get('loja') or {}).get('whats') or '') if c.isdigit())
+    except Exception: pass
+    if num and len(num) <= 11: num = '55' + num
+    return 'https://wa.me/' + num + '?text=' + urllib.parse.quote('Quero criar a minha loja virtual no VEF') if num else BASE
+
 def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
     acento = vivo(hex_rgb(job['loja'].get('cor', '')))
@@ -251,8 +303,18 @@ def montar(job, tmp):
         ui = camada_item(loja, k, tot, it['nome'], it['preco_txt'], it['p'], it['e'], acento)
         falar = (it['p'].rstrip('.!? ') + '. ' if it['p'] else '') + f"{it['nome']}, por {it['preco_fala']}."
         cenas.append(cena(tmp, k, bg, card, ui, falar, voz))
-    im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento)
-    cenas.append(cena(tmp, 99, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
+    logo = None
+    try:
+        v = requests.get(BASE + 'api.php', params={'a': 'vitrine', 'loja': job['loja']['slug']}, timeout=60).json()
+        lp = (v.get('loja') or {}).get('logo') or ''
+        if lp:
+            logo = Image.open(io.BytesIO(requests.get(BASE + lp.lstrip('/'), timeout=60).content))
+    except Exception as e:
+        print('  sem logo:', str(e)[:80])
+    im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento, logo)
+    cenas.append(cena(tmp, 98, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
+    im, ui = quadro_vef(qr_url())
+    cenas.append(cena(tmp, 99, im, None, ui, 'Quer ter uma loja virtual como esta? Conheça o V E F: vitrine online, estoque e um vendedor com inteligência artificial no WhatsApp. Aponte a câmera para o QR Code e peça a sua.', voz))
     lista = f'{tmp}/lista.txt'
     open(lista, 'w').write(''.join(f"file '{c[0]}'\n" for c in cenas))
     total = sum(c[1] for c in cenas)

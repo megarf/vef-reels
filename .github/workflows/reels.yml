@@ -33,7 +33,7 @@ jobs:
       - name: Instalar ffmpeg e dependências
         run: |
           sudo apt-get update -y && sudo apt-get install -y ffmpeg fonts-dejavu-core
-          pip install pillow requests edge-tts
+          pip install pillow requests edge-tts "qrcode[pil]"
       - name: Gerar e entregar os reels
         env:
           VEF_KEY: ${{ secrets.VEF_KEY }}
