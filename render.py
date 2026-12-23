@@ -229,7 +229,7 @@ def quadro_vef(url):
 
 async def _edge(txt, voz, arq):
     import edge_tts
-    await edge_tts.Communicate(txt, voz).save(arq)
+    await edge_tts.Communicate(txt, voz, rate='+10%').save(arq)
 
 def voz_para(txt, voz, arq):
     if TTS == 'kokoro':
@@ -259,7 +259,7 @@ def cena(tmp, i, base, card, ui, txt_voz, voz, zoom=True):
     pb, pc, pu, aud, mp4 = f'{tmp}/b{i}.png', f'{tmp}/k{i}.png', f'{tmp}/u{i}.png', f'{tmp}/c{i}.mp3', f'{tmp}/c{i}.mp4'
     base.convert('RGB').save(pb); ui.save(pu)
     voz_para(txt_voz, voz, aud)
-    d = dur(aud) + 0.9
+    d = dur(aud) + 0.55
     ent = ['-loop', '1', '-framerate', str(FPS), '-i', pb]
     if card is not None:
         card.save(pc)
@@ -313,7 +313,7 @@ def montar(job, tmp):
     im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento, logo)
     cenas.append(cena(tmp, 98, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
     im, ui = quadro_vef(qr_url())
-    cenas.append(cena(tmp, 99, im, None, ui, 'Quer ter uma loja virtual como esta? Conheça o V E F: vitrine online, estoque e um vendedor com inteligência artificial no WhatsApp. Aponte a câmera para o QR Code e teste grátis por trinta dias.', voz))
+    cenas.append(cena(tmp, 99, im, None, ui, 'Quer uma loja virtual como esta? Conheça o V E F. Aponte a câmera e teste grátis por trinta dias.', voz))
     lista = f'{tmp}/lista.txt'
     open(lista, 'w').write(''.join(f"file '{c[0]}'\n" for c in cenas))
     total = sum(c[1] for c in cenas)
@@ -333,6 +333,15 @@ def montar(job, tmp):
            '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-t', f'{total:.2f}', final)
     else:
         sh('ffmpeg', '-y', '-loglevel', 'error', '-i', solo, '-c', 'copy', '-movflags', '+faststart', final)
+    LIMITE = 59.0
+    if total > LIMITE:
+        f = total / (LIMITE - 0.5)
+        rapido = f'{tmp}/rapido.mp4'
+        sh('ffmpeg', '-y', '-loglevel', 'error', '-i', final, '-filter_complex', f'[0:v]setpts=PTS/{f:.4f}[v];[0:a]atempo={f:.4f}[a]',
+           '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', str(FPS),
+           '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', rapido)
+        final, total = rapido, total / f
+        print(f'  acelerado {f:.2f}x para caber em {total:.0f}s (limite do status/reels cruzado)')
     return final, total
 
 def publicar(arq, nome):
