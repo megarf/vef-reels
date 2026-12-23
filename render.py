@@ -16,6 +16,7 @@ W, H, FPS = 1080, 1920, 30
 BG = (15, 23, 42)
 
 def api(acao, **p):
+    p.update({'a': 'wa_hook', 'loja': 'mega-tech', 'reels': acao, 'k': KEY})
     ult = None
     for tent in range(6):
         try:
