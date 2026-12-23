@@ -12,6 +12,10 @@ on:
       loja:
         description: 'Só esta loja (slug). Vazio = todas'
         default: ''
+      sem_envio:
+        description: 'Só gerar o vídeo (não manda WhatsApp; baixe em Artifacts)'
+        type: boolean
+        default: true
       forcar:
         description: 'Refazer mesmo se já foi feito hoje'
         type: boolean
@@ -36,5 +40,15 @@ jobs:
           VEF_URL: https://megabi.com.br/VEF/
           TESTE: ${{ github.event.inputs.teste == 'true' && '1' || '' }}
           SO_LOJA: ${{ github.event.inputs.loja }}
+          SEM_ENVIO: ${{ github.event.inputs.sem_envio == 'true' && '1' || '' }}
+          SALVAR: saida
           FORCAR: ${{ github.event.inputs.forcar == 'true' && '1' || '' }}
         run: python render.py
+      - name: Guardar os vídeos (Artifacts)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reels
+          path: saida/*.mp4
+          if-no-files-found: ignore
+          retention-days: 7
