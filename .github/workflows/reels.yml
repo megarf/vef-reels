@@ -1,0 +1,40 @@
+name: Reels diário
+
+on:
+  schedule:
+    - cron: '0 15 * * *'   # 12h em Brasília (UTC-3)
+  workflow_dispatch:
+    inputs:
+      teste:
+        description: 'Teste: só a Mega Shopping, enviado só para o dono'
+        type: boolean
+        default: true
+      loja:
+        description: 'Só esta loja (slug). Vazio = todas'
+        default: ''
+      forcar:
+        description: 'Refazer mesmo se já foi feito hoje'
+        type: boolean
+        default: false
+
+jobs:
+  reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar ffmpeg e dependências
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install pillow requests edge-tts
+      - name: Gerar e entregar os reels
+        env:
+          VEF_KEY: ${{ secrets.VEF_KEY }}
+          VEF_URL: https://megabi.com.br/VEF/
+          TESTE: ${{ github.event.inputs.teste == 'true' && '1' || '' }}
+          SO_LOJA: ${{ github.event.inputs.loja }}
+          FORCAR: ${{ github.event.inputs.forcar == 'true' && '1' || '' }}
+        run: python render.py
