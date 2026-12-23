@@ -4,7 +4,7 @@ Busca no VEF a lista de lojas e o roteiro de cada uma, monta o vídeo vertical 1
 (voz feminina pt-BR, legendas PT/EN e música) com ffmpeg e devolve o MP4 ao VEF, que envia ao responsável."""
 import asyncio, io, json, os, subprocess, sys, tempfile, textwrap, time, urllib.parse
 import requests
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 
 BASE = os.environ.get('VEF_URL', 'https://megabi.com.br/VEF/').rstrip('/') + '/'
 KEY = os.environ['VEF_KEY']
@@ -26,12 +26,30 @@ def api(acao, **p):
         raise RuntimeError(f'VEF {acao}: {j.get("erro")}')
     return j
 
-def fonte(tam, negrito=True):
-    for f in (['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'] if negrito else
-              ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf']):
+
+ACENTO = (250, 204, 21)
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+def fonte(tam, peso='xb'):
+    nome = {'xb': 'Poppins-ExtraBold.ttf', 'sb': 'Poppins-SemiBold.ttf', 'md': 'Poppins-Medium.ttf'}[peso]
+    for f in (os.path.join(HERE, 'fonts', nome), '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'):
         if os.path.exists(f):
             return ImageFont.truetype(f, tam)
     return ImageFont.load_default()
+
+def hex_rgb(h, padrao=(168, 68, 105)):
+    try:
+        h = h.lstrip('#'); return tuple(int(h[k:k + 2], 16) for k in (0, 2, 4))
+    except Exception:
+        return padrao
+
+def vivo(c):
+    if lum(c) < 0.42:
+        v = (124, 58, 237)
+        return tuple(int(c[i] * 0.35 + v[i] * 0.65) for i in range(3))
+    return c
+
+def lum(c): return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255
 
 def quebra(d, txt, ft, larg):
     linhas, atual = [], ''
@@ -44,34 +62,122 @@ def quebra(d, txt, ft, larg):
     if atual: linhas.append(atual)
     return linhas
 
-def texto(d, txt, y, tam, cor, negrito=True, larg=1000, max_linhas=2, itálico=False):
-    ft = fonte(tam, negrito)
+def texto(d, txt, y, tam, cor, peso='xb', larg=960, max_linhas=2, x0=60, alinha='c', sombra=True):
+    """desenha texto quebrado em linhas; devolve o y logo abaixo"""
+    ft = fonte(tam, peso)
     linhas = quebra(d, txt, ft, larg)
-    while len(linhas) > max_linhas and tam > 26:
-        tam -= 3; ft = fonte(tam, negrito); linhas = quebra(d, txt, ft, larg)
+    while len(linhas) > max_linhas and tam > 24:
+        tam -= 3; ft = fonte(tam, peso); linhas = quebra(d, txt, ft, larg)
+    passo = int(tam * 1.22)
     for i, l in enumerate(linhas[:max_linhas]):
         w = d.textlength(l, font=ft)
-        d.text(((W - w) / 2, y + i * int(tam * 1.25)), l, font=ft, fill=cor)
-    return y + len(linhas[:max_linhas]) * int(tam * 1.25)
+        x = x0 + (larg - w) / 2 if alinha == 'c' else x0
+        if sombra: d.text((x + 3, y + i * passo + 4), l, font=ft, fill=(0, 0, 0, 140))
+        d.text((x, y + i * passo), l, font=ft, fill=cor)
+    return y + len(linhas[:max_linhas]) * passo
 
-def quadro(loja, topo, foto, nome, preco, pt, en, centro=None):
-    im = Image.new('RGB', (W, H), BG)
-    d = ImageDraw.Draw(im)
-    texto(d, loja, 80, 58, (255, 255, 255), larg=1000, max_linhas=1)
-    texto(d, topo, 160, 38, (148, 163, 184), False, max_linhas=1)
+def cover(im, w, h):
+    return ImageOps.fit(im.convert('RGB'), (w, h), Image.LANCZOS)
+
+def fundo(foto, acento):
+    """foto ampliada e desfocada + escurecida + brilho da cor da loja embaixo"""
     if foto is not None:
-        f = ImageOps.exif_transpose(foto).convert('RGB')
-        esc = min(960 / f.width, 930 / f.height)
-        f = f.resize((max(1, int(f.width * esc)), max(1, int(f.height * esc))), Image.LANCZOS)
-        im.paste(f, ((W - f.width) // 2, 250 + (930 - f.height) // 2))
-    if centro:
-        for (t, y, tam, cor, neg) in centro:
-            texto(d, t, y, tam, cor, neg, max_linhas=2)
-    if nome: texto(d, nome, 1255, 56, (255, 255, 255), True, max_linhas=1)
-    if preco: texto(d, preco, 1345, 96, (250, 204, 21), True, max_linhas=1)
-    if pt: texto(d, pt, 1500, 44, (255, 255, 255), True, max_linhas=2)
-    if en: texto(d, en, 1650, 38, (253, 230, 138), False, max_linhas=2)
-    return im
+        b = cover(foto, W, H).filter(ImageFilter.GaussianBlur(45))
+        b = Image.eval(b, lambda v: int(v * 0.5))
+    else:
+        b = Image.new('RGB', (W, H), BG)
+    g = Image.new('RGB', (W, H), acento)
+    m = Image.linear_gradient('L').resize((W, H))          # preto em cima, branco embaixo
+    m = m.point(lambda v: int(v * 0.85))
+    return Image.composite(g, b, m)
+
+def cartao(foto, w_max=940, h_max=860, raio=54):
+    f = ImageOps.exif_transpose(foto).convert('RGB')
+    esc = min(w_max / f.width, h_max / f.height)
+    f = f.resize((max(1, int(f.width * esc)), max(1, int(f.height * esc))), Image.LANCZOS)
+    pad = 60
+    base = Image.new('RGBA', (f.width + pad * 2, f.height + pad * 2), (0, 0, 0, 0))
+    sombra = Image.new('RGBA', base.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle((pad, pad + 18, pad + f.width, pad + f.height + 18), raio, fill=(0, 0, 0, 170))
+    sombra = sombra.filter(ImageFilter.GaussianBlur(28))
+    base.alpha_composite(sombra)
+    m = Image.new('L', f.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, f.width, f.height), raio, fill=255)
+    f.putalpha(m); base.alpha_composite(f, (pad, pad))
+    return base
+
+def progresso(d, k, tot, acento):
+    larg = (W - 120 - (tot - 1) * 14) // tot
+    for i in range(tot):
+        x = 60 + i * (larg + 14)
+        d.rounded_rectangle((x, 64, x + larg, 74), 5, fill=(255, 255, 255, 235 if i < k else 70))
+
+def topo(d, loja):
+    ft = fonte(32, 'sb'); t = loja.upper(); w = d.textlength(t, font=ft) + len(t) * 3
+    x = (W - w) / 2
+    for ch in t:
+        d.text((x, 96), ch, font=ft, fill=(255, 255, 255, 235)); x += d.textlength(ch, font=ft) + 3
+
+def pilula(d, txt, y, tam, fundo_cor, cor_txt, pad=44):
+    ft = fonte(tam, 'xb'); w = d.textlength(txt, font=ft); h = int(tam * 1.45)
+    x = (W - (w + pad * 2)) / 2
+    d.rounded_rectangle((x + 4, y + 8, x + w + pad * 2 + 4, y + h + 8), h // 2, fill=(0, 0, 0, 110))
+    d.rounded_rectangle((x, y, x + w + pad * 2, y + h), h // 2, fill=fundo_cor)
+    d.text((x + pad, y + (h - tam) / 2 - tam * 0.18), txt, font=ft, fill=cor_txt)
+
+def camada_item(loja, k, tot, nome, preco, pt, en, acento):
+    ui = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ui)
+    progresso(d, k, tot, acento); topo(d, loja)
+    # selo com o número
+    d.ellipse((58, 214, 198, 354), fill=acento + (255,), outline=(255, 255, 255, 255), width=8)
+    ft = fonte(84, 'xb'); n = str(k); w = d.textlength(n, font=ft)
+    d.text((128 - w / 2, 232), n, font=ft, fill=(255, 255, 255, 255) if lum(acento) < 0.62 else (20, 20, 30, 255))
+    # painel inferior
+    d.rounded_rectangle((50, 1135, W - 50, 1625), 56, fill=(8, 12, 24, 185))
+    y = texto(d, nome, 1165, 56, (255, 255, 255, 255), 'xb', larg=940, max_linhas=2)
+    pilula(d, preco, y + 14, 78, (250, 204, 21, 255), (20, 20, 30, 255))
+    y2 = texto(d, pt, 1445, 40, (255, 255, 255, 255), 'sb', larg=900, max_linhas=2, x0=90)
+    texto(d, en, y2 + 8, 34, (253, 224, 120, 255), 'md', larg=900, max_linhas=2, x0=90, sombra=False)
+    return ui
+
+HOOKS = [("5 achados que você precisa ver", "5 finds you have to see"),
+         ("Qual será o seu favorito?", "Which one will be your favorite?"),
+         ("O número 3 vai te surpreender", "Number 3 will surprise you"),
+         ("Olha o que chegou hoje!", "Look what just arrived!")]
+
+def quadro_intro(loja, fotos, acento, hook):
+    im = fundo(fotos[0] if fotos else None, acento).convert('RGBA')
+    ui = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ui)
+    topo(d, loja)
+    # cinco cartas misteriosas (fotos desfocadas com "?")
+    n = max(1, len(fotos)); gap = 18; lw = (W - 100 - gap * (n - 1)) // n; lh = int(lw * 1.45); y0 = 1080
+    for i in range(n):
+        x = 50 + i * (lw + gap)
+        t = cover(fotos[i], lw, lh).filter(ImageFilter.GaussianBlur(14)).convert('RGBA')
+        t = Image.eval(t, lambda v: v) if False else t
+        m = Image.new('L', (lw, lh), 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, lw, lh), 30, fill=255)
+        veu = Image.new('RGBA', (lw, lh), (0, 0, 0, 90)); t.alpha_composite(veu); t.putalpha(m)
+        ui.alpha_composite(t, (x, y0))
+        dd = ImageDraw.Draw(ui); ft = fonte(96, 'xb'); w = dd.textlength('?', font=ft)
+        dd.text((x + (lw - w) / 2, y0 + lh / 2 - 70), '?', font=ft, fill=(255, 255, 255, 240))
+    d = ImageDraw.Draw(ui)
+    y = texto(d, hook[0], 380, 116, (255, 255, 255, 255), 'xb', larg=960, max_linhas=3)
+    barra = acento + (255,)
+    d.rounded_rectangle((W / 2 - 110, y + 14, W / 2 + 110, y + 30), 8, fill=barra)
+    texto(d, hook[1], y + 70, 46, (253, 224, 120, 255), 'md', larg=960, max_linhas=2, sombra=False)
+    texto(d, 'Fique até o final · Watch till the end', 1000 + lh + 60, 38, (255, 255, 255, 230), 'sb', larg=960, max_linhas=1)
+    return im, ui
+
+def quadro_fim(loja, whats, pt, en, acento):
+    im = fundo(None, acento).convert('RGBA')
+    ui = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(ui)
+    topo(d, loja)
+    y = texto(d, 'Gostou?', 470, 150, (255, 255, 255, 255), 'xb', larg=960, max_linhas=1)
+    y = texto(d, 'Chame agora no WhatsApp', y + 10, 64, (255, 255, 255, 255), 'xb', larg=960, max_linhas=2)
+    texto(d, 'Message us now on WhatsApp', y + 8, 40, (253, 224, 120, 255), 'md', larg=960, max_linhas=1, sombra=False)
+    pilula(d, whats or loja, 1010, 84, (255, 255, 255, 255), (15, 23, 42, 255), pad=56)
+    texto(d, pt, 1300, 44, (255, 255, 255, 255), 'sb', larg=900, max_linhas=2, x0=90)
+    texto(d, en, 1440, 36, (253, 224, 120, 255), 'md', larg=900, max_linhas=2, x0=90, sombra=False)
+    return im, ui
 
 async def _edge(txt, voz, arq):
     import edge_tts
@@ -100,37 +206,53 @@ def sh(*a):
     r = subprocess.run(a, capture_output=True, text=True)
     if r.returncode: raise RuntimeError('ffmpeg: ' + r.stderr[-600:])
 
-def cena(tmp, i, img, txt_voz, voz):
-    png, aud, mp4 = f'{tmp}/c{i}.png', f'{tmp}/c{i}.mp3', f'{tmp}/c{i}.mp4'
-    img.save(png)
+def cena(tmp, i, base, card, ui, txt_voz, voz, zoom=True):
+    """base: fundo RGB(A); card: PNG RGBA do cartão com a foto (ou None); ui: camada de textos/RGBA"""
+    pb, pc, pu, aud, mp4 = f'{tmp}/b{i}.png', f'{tmp}/k{i}.png', f'{tmp}/u{i}.png', f'{tmp}/c{i}.mp3', f'{tmp}/c{i}.mp4'
+    base.convert('RGB').save(pb); ui.save(pu)
     voz_para(txt_voz, voz, aud)
     d = dur(aud) + 0.9
-    n = int(d * FPS)
-    sh('ffmpeg', '-y', '-loglevel', 'error', '-loop', '1', '-framerate', str(FPS), '-i', png, '-i', aud,
-       '-filter_complex', f"[0:v]zoompan=z='min(zoom+0.0006,1.07)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},format=yuv420p[v];[1:a]apad=pad_dur=1,aresample=44100[a]",
-       '-map', '[v]', '-map', '[a]', '-t', f'{d:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
-       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', mp4)
+    ent = ['-loop', '1', '-framerate', str(FPS), '-i', pb]
+    if card is not None:
+        card.save(pc)
+        ent += ['-loop', '1', '-framerate', str(FPS), '-i', pc, '-loop', '1', '-framerate', str(FPS), '-i', pu, '-i', aud]
+        fc = (f"[1:v]scale=w='trunc(iw*(1+0.05*t/{d:.2f})/2)*2':h='trunc(ih*(1+0.05*t/{d:.2f})/2)*2':eval=frame,format=rgba[k];"
+              f"[0:v][k]overlay=x='(W-w)/2':y='(250+430)-h/2+0':format=auto,format=yuv420p[a];"
+              f"[a][2:v]overlay=0:0:format=auto,fade=t=in:st=0:d=0.25,fade=t=out:st={d-0.2:.2f}:d=0.2,format=yuv420p[v];[3:a]apad=pad_dur=1,aresample=44100[a2]")
+        mapa = ['-map', '[v]', '-map', '[a2]']
+    else:
+        ent += ['-loop', '1', '-framerate', str(FPS), '-i', pu, '-i', aud]
+        fc = (f"[0:v][1:v]overlay=0:0:format=auto,zoompan=z='min(zoom+0.0005,1.05)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
+              f"fade=t=in:st=0:d=0.25,fade=t=out:st={d-0.2:.2f}:d=0.2,format=yuv420p[v];[2:a]apad=pad_dur=1,aresample=44100[a2]")
+        mapa = ['-map', '[v]', '-map', '[a2]']
+    sh('ffmpeg', '-y', '-loglevel', 'error', *ent, '-filter_complex', fc, *mapa, '-t', f'{d:.2f}', '-r', str(FPS),
+       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', mp4)
     return mp4, d
+
+def baixar_foto(url):
+    try:
+        r = requests.get(url, timeout=60); return Image.open(io.BytesIO(r.content))
+    except Exception as e:
+        print('  foto falhou', url[-40:], e); return None
 
 def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
+    acento = vivo(hex_rgb(job['loja'].get('cor', '')))
+    fotos = [baixar_foto(it['foto']) for it in job['itens']]
+    boas = [f for f in fotos if f is not None]
+    hook = HOOKS[time.localtime().tm_yday % len(HOOKS)]
     cenas = []
-    intro = quadro(loja, 'Os achados de hoje · Today\'s picks', None, None, None, job['intro']['p'], job['intro']['e'],
-                   centro=[(loja, 640, 110, (250, 204, 21), True), ('Ofertas e novidades', 900, 64, (255, 255, 255), True), ('Deals and new arrivals', 1000, 46, (148, 163, 184), False)])
-    cenas.append(cena(tmp, 0, intro, job['intro']['p'], voz))
+    im, ui = quadro_intro(loja, boas, acento, hook)
+    cenas.append(cena(tmp, 0, im, None, ui, hook[0] + '. Fique até o final!', voz))
     tot = len(job['itens'])
-    for k, it in enumerate(job['itens'], 1):
-        foto = None
-        try:
-            r = requests.get(it['foto'], timeout=60); foto = Image.open(io.BytesIO(r.content))
-        except Exception as e:
-            print('  foto falhou', it['foto'][-40:], e)
-        q = quadro(loja, f'Achado {k} de {tot} · Pick {k} of {tot}', foto, it['nome'], it['preco_txt'], it['p'], it['e'])
+    for k, (it, foto) in enumerate(zip(job['itens'], fotos), 1):
+        bg = fundo(foto, acento)
+        card = cartao(foto) if foto is not None else None
+        ui = camada_item(loja, k, tot, it['nome'], it['preco_txt'], it['p'], it['e'], acento)
         falar = (it['p'].rstrip('.!? ') + '. ' if it['p'] else '') + f"{it['nome']}, por {it['preco_fala']}."
-        cenas.append(cena(tmp, k, q, falar, voz))
-    fim = quadro(loja, 'Os achados de hoje · Today\'s picks', None, None, None, job['outro']['p'], job['outro']['e'],
-                 centro=[('Chame no WhatsApp', 640, 76, (250, 204, 21), True), ('Message us on WhatsApp', 770, 46, (148, 163, 184), False), (job['loja']['whats'] or loja, 900, 80, (255, 255, 255), True)])
-    cenas.append(cena(tmp, 99, fim, job['outro']['p'], voz))
+        cenas.append(cena(tmp, k, bg, card, ui, falar, voz))
+    im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento)
+    cenas.append(cena(tmp, 99, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
     lista = f'{tmp}/lista.txt'
     open(lista, 'w').write(''.join(f"file '{c[0]}'\n" for c in cenas))
     total = sum(c[1] for c in cenas)
