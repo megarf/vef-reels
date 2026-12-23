@@ -15,10 +15,10 @@ TTS = os.environ.get('TTS', 'edge')
 W, H, FPS = 1080, 1920, 30
 BG = (15, 23, 42)
 
-def api(acao, **p):
+def api(acao, _tent=6, **p):
     p.update({'a': 'wa_hook', 'loja': 'mega-tech', 'reels': acao, 'k': KEY})
     ult = None
-    for tent in range(6):
+    for tent in range(_tent):
         try:
             r = requests.get(BASE + 'api.php', params=p, timeout=(30, 180))
             try:
@@ -29,7 +29,7 @@ def api(acao, **p):
                 raise RuntimeError(f'VEF {acao}: {j.get("erro")}')
             return j
         except requests.exceptions.RequestException as e:
-            ult = e; print(f'  VEF {acao}: tentativa {tent + 1} sem conexão'); time.sleep(15 * (tent + 1))
+            ult = e; print(f'  VEF {acao}: tentativa {tent + 1} sem conexão ({type(e).__name__})'); time.sleep(min(15 * (tent + 1), 45) if _tent > 1 else 0)
     raise RuntimeError(f'VEF {acao}: sem conexão com o servidor ({str(ult)[:80]})')
 
 
@@ -279,9 +279,19 @@ def cena(tmp, i, base, card, ui, txt_voz, voz, zoom=True):
        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2', mp4)
     return mp4, d
 
+def http_get(url, **kw):
+    """GET com 3 tentativas (o servidor às vezes recusa conexões da nuvem do GitHub)."""
+    ult = None
+    for t in range(3):
+        try:
+            r = requests.get(url, timeout=kw.get('timeout', 60)); r.raise_for_status(); return r
+        except Exception as e:
+            ult = e; time.sleep(8 * (t + 1))
+    raise ult
+
 def baixar_foto(url):
     try:
-        r = requests.get(url, timeout=60); return Image.open(io.BytesIO(r.content))
+        r = http_get(url); return Image.open(io.BytesIO(r.content))
     except Exception as e:
         print('  foto falhou', url[-40:], e); return None
 
@@ -306,10 +316,10 @@ def montar(job, tmp):
         cenas.append(cena(tmp, k, bg, card, ui, falar, voz))
     logo = None
     try:
-        v = requests.get(BASE + 'api.php', params={'a': 'vitrine', 'loja': job['loja']['slug']}, timeout=60).json()
+        v = http_get(BASE + 'api.php?a=vitrine&loja=' + job['loja']['slug']).json()
         lp = (v.get('loja') or {}).get('logo') or ''
         if lp:
-            logo = Image.open(io.BytesIO(requests.get(BASE + lp.lstrip('/'), timeout=60).content))
+            logo = Image.open(io.BytesIO(http_get(BASE + lp.lstrip('/')).content))
     except Exception as e:
         print('  sem logo:', str(e)[:80])
     im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento, logo)
@@ -325,7 +335,7 @@ def montar(job, tmp):
     musica = f'{tmp}/musica.mp3'
     tem = False
     try:
-        r = requests.get(job['musica'], timeout=60)
+        r = http_get(job['musica'])
         if r.status_code == 200 and len(r.content) > 10000:
             open(musica, 'wb').write(r.content); tem = True
     except Exception: pass
@@ -363,10 +373,14 @@ def main():
     lojas = [s for s in j['lojas'] if not SO_LOJA or s == SO_LOJA]
     print('Lojas:', lojas)
     erros = 0
-    for slug in lojas:
+    jobs = {}
+    for slug in lojas:          # pede todos os roteiros agora, antes de baixar fotos (evita ficar sem conexão no meio)
+        try: jobs[slug] = api('job', para=slug)['job']
+        except Exception as e: erros += 1; print(f'  ERRO {slug} (roteiro): {e}')
+    for slug in [x for x in lojas if x in jobs]:
         try:
             print(f'== {slug}')
-            job = api('job', para=slug)['job']
+            job = jobs[slug]
             with tempfile.TemporaryDirectory() as tmp:
                 arq, total = montar(job, tmp)
                 tam = os.path.getsize(arq)
@@ -379,11 +393,14 @@ def main():
                 print('  vídeo publicado:', url)
                 if os.environ.get('SEM_ENVIO'):
                     print('  (sem WhatsApp)'); continue
-                api('entregar', para=slug, dia=job['dia'], teste='1' if TESTE else '', url=url)
-                print('  enviado ao responsável')
+                try:
+                    api('entregar', _tent=2, para=slug, dia=job['dia'], teste='1' if TESTE else '', url=url)
+                    print('  enviado ao responsável')
+                except Exception as e:
+                    print('  entrega direta falhou; o VEF busca o vídeo sozinho no GitHub:', str(e)[:100])
         except Exception as e:
             erros += 1; print(f'  ERRO {slug}: {e}')
-            try: api('erro', para=slug, msg=str(e)[:200])
+            try: api('erro', _tent=1, para=slug, msg=str(e)[:200])
             except Exception: pass
     sys.exit(1 if erros else 0)
 

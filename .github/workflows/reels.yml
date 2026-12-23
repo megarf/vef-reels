@@ -2,7 +2,8 @@ name: Reels diário
 
 on:
   schedule:
-    - cron: '0 15 * * *'   # 12h em Brasília (UTC-3)
+    - cron: '0 13 * * *'   # 10h em Brasília (UTC-3); o GitHub costuma atrasar
+    - cron: '0 15 * * *'   # 12h em Brasília: reforço (só refaz o que faltou)
   workflow_dispatch:
     inputs:
       teste:
@@ -24,10 +25,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: reels
+  cancel-in-progress: false
+
 jobs:
   reels:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
