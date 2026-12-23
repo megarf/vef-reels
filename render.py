@@ -290,12 +290,13 @@ def main():
                 if os.environ.get('SALVAR'):
                     os.makedirs(os.environ['SALVAR'], exist_ok=True)
                     import shutil; shutil.copy(arq, f"{os.environ['SALVAR']}/{slug}-{job['dia']}.mp4")
-                if os.environ.get('SEM_ENVIO'): continue
                 nome = f"{slug}-{job['dia']}.mp4"
                 with open(arq, 'rb') as f:
                     r = requests.post(BASE + 'api.php', params={'a': 'wa_hook', 'loja': 'mega-tech', 'reels': 'up', 'arq': nome, 'k': KEY},
                                       data=f.read(), headers={'Content-Type': 'application/octet-stream'}, timeout=300)
                 if not r.json().get('ok'): raise RuntimeError('upload recusado: ' + r.text[:200])
+                if os.environ.get('SEM_ENVIO'):
+                    print('  vídeo guardado no servidor (sem WhatsApp)'); continue
                 api('entregar', para=slug, dia=job['dia'], teste='1' if TESTE else '')
                 print('  enviado ao responsável')
         except Exception as e:

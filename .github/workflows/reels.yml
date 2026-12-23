@@ -13,7 +13,7 @@ on:
         description: 'Só esta loja (slug). Vazio = todas'
         default: ''
       sem_envio:
-        description: 'Só gerar o vídeo (não manda WhatsApp; baixe em Artifacts)'
+        description: 'Só gerar e guardar o vídeo (não manda WhatsApp)'
         type: boolean
         default: true
       forcar:
