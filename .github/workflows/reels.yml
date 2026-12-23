@@ -27,7 +27,7 @@ permissions:
 jobs:
   reels:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,7 +47,7 @@ jobs:
           SEM_ENVIO: ${{ github.event.inputs.sem_envio == 'true' && '1' || '' }}
           SALVAR: saida
           FORCAR: ${{ github.event.inputs.forcar == 'true' && '1' || '' }}
-        run: python render.py
+        run: python -u render.py
       - name: Guardar os vídeos (Artifacts)
         if: always()
         uses: actions/upload-artifact@v4

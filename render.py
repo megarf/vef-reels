@@ -230,7 +230,7 @@ def quadro_vef(url):
 
 async def _edge(txt, voz, arq):
     import edge_tts
-    await edge_tts.Communicate(txt, voz, rate='+10%').save(arq)
+    await asyncio.wait_for(edge_tts.Communicate(txt, voz, rate='+10%').save(arq), timeout=90)
 
 def voz_para(txt, voz, arq):
     if TTS == 'kokoro':
@@ -252,10 +252,11 @@ def dur(arq):
     return float(o.decode().strip())
 
 def sh(*a):
-    r = subprocess.run(a, capture_output=True, text=True)
+    r = subprocess.run(a, capture_output=True, text=True, timeout=600)
     if r.returncode: raise RuntimeError('ffmpeg: ' + r.stderr[-600:])
 
 def cena(tmp, i, base, card, ui, txt_voz, voz, zoom=True):
+    print(f'  cena {i}...', flush=True)
     """base: fundo RGB(A); card: PNG RGBA do cartão com a foto (ou None); ui: camada de textos/RGBA"""
     pb, pc, pu, aud, mp4 = f'{tmp}/b{i}.png', f'{tmp}/k{i}.png', f'{tmp}/u{i}.png', f'{tmp}/c{i}.mp3', f'{tmp}/c{i}.mp4'
     base.convert('RGB').save(pb); ui.save(pu)
