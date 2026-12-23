@@ -16,15 +16,20 @@ W, H, FPS = 1080, 1920, 30
 BG = (15, 23, 42)
 
 def api(acao, **p):
-    p.update({'a': 'wa_hook', 'loja': 'mega-tech', 'reels': acao, 'k': KEY})
-    r = requests.get(BASE + 'api.php', params=p, timeout=120)
-    try:
-        j = r.json()
-    except Exception:
-        raise RuntimeError(f'VEF {acao}: resposta inválida ({r.status_code})')
-    if not j.get('ok'):
-        raise RuntimeError(f'VEF {acao}: {j.get("erro")}')
-    return j
+    ult = None
+    for tent in range(6):
+        try:
+            r = requests.get(BASE + 'api.php', params=p, timeout=(30, 180))
+            try:
+                j = r.json()
+            except Exception:
+                raise RuntimeError(f'VEF {acao}: resposta inválida ({r.status_code})')
+            if not j.get('ok'):
+                raise RuntimeError(f'VEF {acao}: {j.get("erro")}')
+            return j
+        except requests.exceptions.RequestException as e:
+            ult = e; print(f'  VEF {acao}: tentativa {tent + 1} sem conexão'); time.sleep(15 * (tent + 1))
+    raise RuntimeError(f'VEF {acao}: sem conexão com o servidor ({str(ult)[:80]})')
 
 
 ACENTO = (250, 204, 21)
@@ -336,7 +341,10 @@ def publicar(arq, nome):
     repo = os.environ.get('GITHUB_REPOSITORY', 'megarf/vef-reels')
     tag = 'reels-latest'
     subprocess.run(['gh', 'release', 'create', tag, '--repo', repo, '--title', 'Reels do dia', '--notes', 'Vídeos gerados pelo robô.'], capture_output=True)
-    sh('gh', 'release', 'upload', tag, f'{arq}#{nome}', '--repo', repo, '--clobber')
+    import shutil
+    dest = os.path.join(os.path.dirname(arq), nome)
+    shutil.copy(arq, dest)
+    sh('gh', 'release', 'upload', tag, dest, '--repo', repo, '--clobber')
     return f'https://github.com/{repo}/releases/download/{tag}/{nome}'
 
 def main():
