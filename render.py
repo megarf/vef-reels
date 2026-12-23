@@ -218,7 +218,8 @@ def quadro_vef(url):
     d.rounded_rectangle((bx, by, bx + qr.width + pad * 2, by + qr.height + pad * 2), 40, fill=(255, 255, 255, 255))
     ui.paste(qr, (bx + pad, by + pad))
     d = ImageDraw.Draw(ui)
-    texto(d, 'Aponte a câmera  ·  Scan me', by + qr.height + pad * 2 + 24, 40, (255, 255, 255, 255), 'sb', larg=960, max_linhas=1)
+    texto(d, 'Teste grátis por 30 dias', by + qr.height + pad * 2 + 22, 46, (250, 204, 21, 255), 'xb', larg=960, max_linhas=1)
+    texto(d, 'Aponte a câmera  ·  Free 30-day trial, scan me', by + qr.height + pad * 2 + 90, 32, (255, 255, 255, 230), 'md', larg=960, max_linhas=1, sombra=False)
     return im, ui
 
 async def _edge(txt, voz, arq):
@@ -278,14 +279,7 @@ def baixar_foto(url):
         print('  foto falhou', url[-40:], e); return None
 
 def qr_url():
-    if os.environ.get('VEF_QR_URL'): return os.environ['VEF_QR_URL']
-    num = ''
-    try:
-        v = requests.get(BASE + 'api.php', params={'a': 'vitrine', 'loja': 'mega-tech'}, timeout=60).json()
-        num = ''.join(c for c in str((v.get('loja') or {}).get('whats') or '') if c.isdigit())
-    except Exception: pass
-    if num and len(num) <= 11: num = '55' + num
-    return 'https://wa.me/' + num + '?text=' + urllib.parse.quote('Quero criar a minha loja virtual no VEF') if num else BASE
+    return os.environ.get('VEF_QR_URL') or 'https://megabi.com.br/vef.html'
 
 def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
@@ -314,7 +308,7 @@ def montar(job, tmp):
     im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento, logo)
     cenas.append(cena(tmp, 98, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
     im, ui = quadro_vef(qr_url())
-    cenas.append(cena(tmp, 99, im, None, ui, 'Quer ter uma loja virtual como esta? Conheça o V E F: vitrine online, estoque e um vendedor com inteligência artificial no WhatsApp. Aponte a câmera para o QR Code e peça a sua.', voz))
+    cenas.append(cena(tmp, 99, im, None, ui, 'Quer ter uma loja virtual como esta? Conheça o V E F: vitrine online, estoque e um vendedor com inteligência artificial no WhatsApp. Aponte a câmera para o QR Code e teste grátis por trinta dias.', voz))
     lista = f'{tmp}/lista.txt'
     open(lista, 'w').write(''.join(f"file '{c[0]}'\n" for c in cenas))
     total = sum(c[1] for c in cenas)
