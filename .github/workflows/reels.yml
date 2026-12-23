@@ -21,6 +21,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: write
+
 jobs:
   reels:
     runs-on: ubuntu-latest
@@ -37,6 +40,7 @@ jobs:
       - name: Gerar e entregar os reels
         env:
           VEF_KEY: ${{ secrets.VEF_KEY }}
+          GH_TOKEN: ${{ github.token }}
           VEF_URL: https://megabi.com.br/VEF/
           TESTE: ${{ github.event.inputs.teste == 'true' && '1' || '' }}
           SO_LOJA: ${{ github.event.inputs.loja }}

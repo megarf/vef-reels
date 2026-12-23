@@ -330,6 +330,15 @@ def montar(job, tmp):
         sh('ffmpeg', '-y', '-loglevel', 'error', '-i', solo, '-c', 'copy', '-movflags', '+faststart', final)
     return final, total
 
+def publicar(arq, nome):
+    """Publica o MP4 numa release do próprio repositório (público) e devolve o link direto.
+    O VEF baixa dali: o envio direto da nuvem do GitHub para a Locaweb dava timeout."""
+    repo = os.environ.get('GITHUB_REPOSITORY', 'megarf/vef-reels')
+    tag = 'reels-latest'
+    subprocess.run(['gh', 'release', 'create', tag, '--repo', repo, '--title', 'Reels do dia', '--notes', 'Vídeos gerados pelo robô.'], capture_output=True)
+    sh('gh', 'release', 'upload', tag, f'{arq}#{nome}', '--repo', repo, '--clobber')
+    return f'https://github.com/{repo}/releases/download/{tag}/{nome}'
+
 def main():
     j = api('lojas', teste='1' if TESTE else '', forcar='1' if FORCAR else '')
     lojas = [s for s in j['lojas'] if not SO_LOJA or s == SO_LOJA]
@@ -347,22 +356,11 @@ def main():
                     os.makedirs(os.environ['SALVAR'], exist_ok=True)
                     import shutil; shutil.copy(arq, f"{os.environ['SALVAR']}/{slug}-{job['dia']}.mp4")
                 nome = f"{slug}-{job['dia']}.mp4"
-                with open(arq, 'rb') as f:
-                    dados = f.read()
-                r = None
-                for tent in range(5):
-                    try:
-                        r = requests.post(BASE + 'api.php', params={'a': 'wa_hook', 'loja': 'mega-tech', 'reels': 'up', 'arq': nome, 'k': KEY},
-                                          data=dados, headers={'Content-Type': 'application/octet-stream'}, timeout=(60, 300))
-                        break
-                    except Exception as e:
-                        print(f'  upload tentativa {tent + 1} falhou: {str(e)[:80]}')
-                        time.sleep(20 * (tent + 1))
-                if r is None: raise RuntimeError('upload falhou após 5 tentativas')
-                if not r.json().get('ok'): raise RuntimeError('upload recusado: ' + r.text[:200])
+                url = publicar(arq, nome)
+                print('  vídeo publicado:', url)
                 if os.environ.get('SEM_ENVIO'):
-                    print('  vídeo guardado no servidor (sem WhatsApp)'); continue
-                api('entregar', para=slug, dia=job['dia'], teste='1' if TESTE else '')
+                    print('  (sem WhatsApp)'); continue
+                api('entregar', para=slug, dia=job['dia'], teste='1' if TESTE else '', url=url)
                 print('  enviado ao responsável')
         except Exception as e:
             erros += 1; print(f'  ERRO {slug}: {e}')
