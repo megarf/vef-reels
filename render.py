@@ -223,8 +223,8 @@ def quadro_vef(url):
     d.rounded_rectangle((bx, by, bx + qr.width + pad * 2, by + qr.height + pad * 2), 40, fill=(255, 255, 255, 255))
     ui.paste(qr, (bx + pad, by + pad))
     d = ImageDraw.Draw(ui)
-    texto(d, 'Teste grátis por 30 dias', by + qr.height + pad * 2 + 22, 46, (250, 204, 21, 255), 'xb', larg=960, max_linhas=1)
-    texto(d, 'Aponte a câmera  ·  Free 30-day trial, scan me', by + qr.height + pad * 2 + 90, 32, (255, 255, 255, 230), 'md', larg=960, max_linhas=1, sombra=False)
+    texto(d, 'Teste grátis por 3 meses', by + qr.height + pad * 2 + 22, 46, (250, 204, 21, 255), 'xb', larg=960, max_linhas=1)
+    texto(d, 'Aponte a câmera  ·  Free 3-month trial, scan me', by + qr.height + pad * 2 + 90, 32, (255, 255, 255, 230), 'md', larg=960, max_linhas=1, sombra=False)
     return im, ui
 
 async def _edge(txt, voz, arq):
@@ -313,7 +313,7 @@ def montar(job, tmp):
     im, ui = quadro_fim(loja, job['loja']['whats'], job['outro']['p'], job['outro']['e'], acento, logo)
     cenas.append(cena(tmp, 98, im, None, ui, 'Gostou? ' + job['outro']['p'], voz))
     im, ui = quadro_vef(qr_url())
-    cenas.append(cena(tmp, 99, im, None, ui, 'Quer uma loja virtual como esta? Conheça o V E F. Aponte a câmera e teste grátis por trinta dias.', voz))
+    cenas.append(cena(tmp, 99, im, None, ui, 'Quer uma loja virtual como esta? Conheça o V E F. Aponte a câmera e teste grátis por três meses.', voz))
     lista = f'{tmp}/lista.txt'
     open(lista, 'w').write(''.join(f"file '{c[0]}'\n" for c in cenas))
     total = sum(c[1] for c in cenas)
