@@ -282,16 +282,16 @@ def cena(tmp, i, base, card, ui, txt_voz, voz, zoom=True):
 def http_get(url, **kw):
     """GET com 3 tentativas (o servidor às vezes recusa conexões da nuvem do GitHub)."""
     ult = None
-    for t in range(3):
+    for t in range(kw.get('tent', 3)):
         try:
             r = requests.get(url, timeout=kw.get('timeout', 60)); r.raise_for_status(); return r
         except Exception as e:
-            ult = e; time.sleep(8 * (t + 1))
+            ult = e; time.sleep(3 * (t + 1))
     raise ult
 
 def baixar_foto(url):
     try:
-        r = http_get(url); return Image.open(io.BytesIO(r.content))
+        r = http_get(url, timeout=(8, 25), tent=3); return Image.open(io.BytesIO(r.content))
     except Exception as e:
         print('  foto falhou', url[-40:], e); return None
 
@@ -301,7 +301,9 @@ def qr_url():
 def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
     acento = vivo(hex_rgb(job['loja'].get('cor', '')))
-    fotos = [baixar_foto(it['foto']) for it in job['itens']]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as ex: fotos = list(ex.map(baixar_foto, [it['foto'] for it in job['itens']]))
+    if not any(f is not None for f in fotos): raise RuntimeError('nenhuma foto baixou (servidor inacessível da nuvem do GitHub)')
     boas = [f for f in fotos if f is not None]
     hook = HOOKS[time.localtime().tm_yday % len(HOOKS)]
     cenas = []
