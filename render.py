@@ -302,11 +302,16 @@ def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
     acento = vivo(hex_rgb(job['loja'].get('cor', '')))
     from concurrent.futures import ThreadPoolExecutor
-    for rodada in range(4):
-        with ThreadPoolExecutor(3) as ex: fotos = list(ex.map(baixar_foto, [it['foto'] for it in job['itens']]))
-        if any(f is not None for f in fotos): break
-        print(f'  nenhuma foto baixou (rodada {rodada + 1}/4); aguardando para tentar de novo...', flush=True); time.sleep(90)
-    if not any(f is not None for f in fotos): raise RuntimeError('nenhuma foto baixou (servidor inacessível da nuvem do GitHub)')
+    urls = [it['foto'] for it in job['itens']]
+    fotos = [None] * len(urls)
+    for rodada in range(5):
+        falt = [i for i, f in enumerate(fotos) if f is None]
+        if not falt: break
+        with ThreadPoolExecutor(3) as ex: res = list(ex.map(baixar_foto, [urls[i] for i in falt]))
+        for i, f in zip(falt, res): fotos[i] = f
+        if any(f is None for f in fotos):
+            print(f'  faltam {sum(f is None for f in fotos)} foto(s) (rodada {rodada + 1}/5); aguardando...', flush=True); time.sleep(60)
+    if any(f is None for f in fotos): raise RuntimeError('nem todas as fotos baixaram; vídeo não gerado para não sair com quadro vazio')
     boas = [f for f in fotos if f is not None]
     hook = HOOKS[time.localtime().tm_yday % len(HOOKS)]
     cenas = []
