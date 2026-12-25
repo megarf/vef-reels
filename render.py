@@ -291,7 +291,7 @@ def http_get(url, **kw):
 
 def baixar_foto(url):
     try:
-        r = http_get(url, timeout=(8, 25), tent=3); return Image.open(io.BytesIO(r.content))
+        r = http_get(url, timeout=(10, 30), tent=3); return Image.open(io.BytesIO(r.content))
     except Exception as e:
         print('  foto falhou', url[-40:], e); return None
 
@@ -302,7 +302,10 @@ def montar(job, tmp):
     loja = job['loja']['nome']; voz = job['voz']
     acento = vivo(hex_rgb(job['loja'].get('cor', '')))
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(6) as ex: fotos = list(ex.map(baixar_foto, [it['foto'] for it in job['itens']]))
+    for rodada in range(4):
+        with ThreadPoolExecutor(3) as ex: fotos = list(ex.map(baixar_foto, [it['foto'] for it in job['itens']]))
+        if any(f is not None for f in fotos): break
+        print(f'  nenhuma foto baixou (rodada {rodada + 1}/4); aguardando para tentar de novo...', flush=True); time.sleep(90)
     if not any(f is not None for f in fotos): raise RuntimeError('nenhuma foto baixou (servidor inacessível da nuvem do GitHub)')
     boas = [f for f in fotos if f is not None]
     hook = HOOKS[time.localtime().tm_yday % len(HOOKS)]
