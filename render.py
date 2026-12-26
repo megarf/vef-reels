@@ -290,10 +290,17 @@ def http_get(url, **kw):
     raise ult
 
 def baixar_foto(url):
-    try:
-        r = http_get(url, timeout=(10, 30), tent=3); return Image.open(io.BytesIO(r.content))
-    except Exception as e:
-        print('  foto falhou', url[-40:], e); return None
+    """tenta o endereço normal e variações (http, www) quando o https é recusado"""
+    alts = [url]
+    for a, b in (('https://megabi.com.br', 'http://megabi.com.br'), ('https://megabi.com.br', 'https://www.megabi.com.br')):
+        if url.startswith(a): alts.append(url.replace(a, b, 1))
+    ult = None
+    for u in alts:
+        try:
+            r = http_get(u, timeout=(8, 30), tent=2); return Image.open(io.BytesIO(r.content))
+        except Exception as e:
+            ult = e
+    print('  foto falhou', url[-40:], str(ult)[:80]); return None
 
 def qr_url():
     return os.environ.get('VEF_QR_URL') or 'https://megabi.com.br/vef.html'
