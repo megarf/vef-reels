@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: '0 13 * * *'   # 10h em Brasília (UTC-3); o GitHub costuma atrasar
     - cron: '0 15 * * *'   # 12h em Brasília: reforço (só refaz o que faltou)
+    - cron: '30 16-23 * * *'   # 13h30 às 20h30 em Brasília: tenta de novo a cada hora até dar certo (só refaz o que faltou; sem pendência, termina rápido)
   workflow_dispatch:
     inputs:
       teste:

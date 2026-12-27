@@ -311,14 +311,14 @@ def montar(job, tmp):
     from concurrent.futures import ThreadPoolExecutor
     urls = [it['foto'] for it in job['itens']]
     fotos = [None] * len(urls)
-    for rodada in range(5):
+    for rodada in range(3):
         falt = [i for i, f in enumerate(fotos) if f is None]
         if not falt: break
         with ThreadPoolExecutor(3) as ex: res = list(ex.map(baixar_foto, [urls[i] for i in falt]))
         for i, f in zip(falt, res): fotos[i] = f
         if any(f is None for f in fotos):
-            print(f'  faltam {sum(f is None for f in fotos)} foto(s) (rodada {rodada + 1}/5); aguardando...', flush=True); time.sleep(60)
-    if any(f is None for f in fotos): raise RuntimeError('nem todas as fotos baixaram; vídeo não gerado para não sair com quadro vazio')
+            print(f'  faltam {sum(f is None for f in fotos)} foto(s) (rodada {rodada + 1}/3); aguardando...', flush=True); time.sleep(30)
+    if any(f is None for f in fotos): raise RuntimeError('nem todas as fotos baixaram; vídeo não gerado para não sair com quadro vazio (o robô tenta de novo na próxima hora)')
     boas = [f for f in fotos if f is not None]
     hook = HOOKS[time.localtime().tm_yday % len(HOOKS)]
     cenas = []
@@ -394,7 +394,10 @@ def main():
     for slug in lojas:          # pede todos os roteiros agora, antes de baixar fotos (evita ficar sem conexão no meio)
         try: jobs[slug] = api('job', para=slug)['job']
         except Exception as e: erros += 1; print(f'  ERRO {slug} (roteiro): {e}')
+    inicio = time.time()
     for slug in [x for x in lojas if x in jobs]:
+        if time.time() - inicio > 40 * 60:   # não estourar o limite do job; a próxima hora refaz o que faltou
+            erros += 1; print(f'  {slug}: adiado para a próxima execução (tempo esgotado)'); continue
         try:
             print(f'== {slug}')
             job = jobs[slug]
