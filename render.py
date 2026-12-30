@@ -294,6 +294,8 @@ def baixar_foto(url):
     alts = [url]
     for a, b in (('https://megabi.com.br', 'http://megabi.com.br'), ('https://megabi.com.br', 'https://www.megabi.com.br')):
         if url.startswith(a): alts.append(url.replace(a, b, 1))
+    if url.startswith('https://megabi.com.br/'):   # último recurso: proxy público de imagens (busca a foto pelo servidor deles)
+        alts.append('https://images.weserv.nl/?url=' + url[len('https://'):])
     ult = None
     for u in alts:
         try:
