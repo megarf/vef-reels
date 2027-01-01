@@ -289,6 +289,13 @@ def http_get(url, **kw):
             ult = e; time.sleep(3 * (t + 1))
     raise ult
 
+def foto_do_roteiro(it):
+    import base64
+    b = it.get('foto_b64') or ''
+    if not b: return None
+    try: return Image.open(io.BytesIO(base64.b64decode(b)))
+    except Exception: return None
+
 def baixar_foto(url):
     """tenta o endereço normal e variações (http, www) quando o https é recusado"""
     alts = [url]
@@ -312,7 +319,7 @@ def montar(job, tmp):
     acento = vivo(hex_rgb(job['loja'].get('cor', '')))
     from concurrent.futures import ThreadPoolExecutor
     urls = [it['foto'] for it in job['itens']]
-    fotos = [None] * len(urls)
+    fotos = [foto_do_roteiro(it) for it in job['itens']]   # primeiro a foto embutida no roteiro; só baixa as que faltarem
     for rodada in range(3):
         falt = [i for i, f in enumerate(fotos) if f is None]
         if not falt: break
